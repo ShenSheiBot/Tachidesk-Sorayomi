@@ -354,6 +354,8 @@
     "description": "Hint text to check filter when manga list is empty in Category tab in Library"
   },
   "noChaptersFound": "未找到章节",
+  "noNextChapter": "没有下一章了",
+  "noPreviousChapter": "没有上一章了",
   "@noChaptersFound": {
     "description": "Text to show that the Chapter list is empty in Manga details Screen"
   },

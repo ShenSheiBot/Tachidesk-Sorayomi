@@ -76,6 +76,8 @@
     "description": "Title text for password field"
   },
   "noChaptersFound": "未找到章節",
+  "noNextChapter": "沒有下一章了",
+  "noPreviousChapter": "沒有上一章了",
   "@noChaptersFound": {
     "description": "Text to show that the Chapter list is empty in Manga details Screen"
   },

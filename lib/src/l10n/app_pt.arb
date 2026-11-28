@@ -900,14 +900,6 @@
   "@tryDifferentSearchTerm": {},
   "removeFromHistory": "Remover do Histórico",
   "@removeFromHistory": {},
-  "readerLastPageSwipeToggle": "Gesto na última página",
-  "@readerLastPageSwipeToggle": {
-    "description": "Last page swipe"
-  },
-  "readerLastPageSwipeToggleDescription": "Deslizar para o próximo capítulo só na última página",
-  "@readerLastPageSwipeToggleDescription": {
-    "description": "Swipe to next chapter only at last page"
-  },
   "readerIgnoreSafeAreaToggle": "Ignorar área segura",
   "@readerIgnoreSafeAreaToggle": {
     "description": "Toggle text to ignore safe area in reader"

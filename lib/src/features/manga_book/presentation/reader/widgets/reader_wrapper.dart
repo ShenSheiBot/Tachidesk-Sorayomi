@@ -19,13 +19,11 @@ import '../../../../../constants/app_constants.dart';
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
-import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/launch_url_in_web.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/popup_widgets/radio_list_popup.dart';
 import '../../../../settings/presentation/reader/widgets/reader_invert_tap_tile/reader_invert_tap_tile.dart';
-import '../../../../settings/presentation/reader/widgets/reader_last_page_swipe_tile/reader_last_page_swipe_tile.dart';
 import '../../../../settings/presentation/reader/widgets/reader_magnifier_size_slider/reader_magnifier_size_slider.dart';
 import '../../../../settings/presentation/reader/widgets/reader_navigation_layout_tile/reader_navigation_layout_tile.dart';
 import '../../../../settings/presentation/reader/widgets/reader_padding_slider/reader_padding_slider.dart';
@@ -33,76 +31,95 @@ import '../../../../settings/presentation/reader/widgets/reader_swipe_toggle_til
 import '../../../../settings/presentation/reader/widgets/reader_volume_tap_invert_tile/reader_volume_tap_invert_tile.dart';
 import '../../../../settings/presentation/reader/widgets/reader_volume_tap_tile/reader_volume_tap_tile.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
-import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter_batch/chapter_batch_model.dart';
-import '../../../domain/chapter_page/chapter_page_model.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../../../widgets/chapter_actions/single_chapter_action_icon.dart';
 import '../../manga_details/controller/manga_details_controller.dart';
 import '../controller/reader_controller.dart';
 import '../navigation/reader_keyboard_shortcuts.dart';
 import '../navigation/reader_navigation.dart';
+import '../navigation/reader_session.dart';
 import 'directional_swipe_gesture_handler.dart';
 import 'reader_navigation_layout/reader_navigation_layout.dart';
 import 'reader_page_scroll_listener.dart';
 import 'reader_progress_controls.dart';
 
 typedef ReaderContentBuilder = Widget Function(
-  ReaderContentNavigation contentNavigation,
+  ValueChanged<ReaderCommand> onCommand,
 );
-
-final class ReaderContentNavigation {
-  const ReaderContentNavigation({
-    required this.onCommand,
-    required this.previousChapter,
-    required this.nextChapter,
-    required this.showChapterButtons,
-  });
-
-  final ValueChanged<ReaderCommand> onCommand;
-  final ChapterDto? previousChapter;
-  final ChapterDto? nextChapter;
-  final bool showChapterButtons;
-}
 
 class ReaderWrapper extends HookConsumerWidget {
   const ReaderWrapper({
     super.key,
     required this.childBuilder,
     required this.manga,
-    required this.chapter,
-    required this.navigationState,
+    required this.session,
+    required this.isBusy,
     required this.initialOverlayVisible,
     required this.onStepPage,
     required this.onJumpToPage,
-    required this.beforeChapterChange,
-    required this.onChapterChangeCommitted,
+    required this.onChangeChapter,
     required this.navigation,
     this.showReaderLayoutAnimation = false,
-    required this.chapterPages,
   });
   final ReaderContentBuilder childBuilder;
   final MangaDto manga;
-  final ChapterDto chapter;
+  final ReaderSession session;
   final ReaderPageStep onStepPage;
   final ReaderPageJump onJumpToPage;
-  final AsyncCallback beforeChapterChange;
-  final VoidCallback onChapterChangeCommitted;
-  final ValueListenable<ReaderNavigationState> navigationState;
+  final ReaderChapterChange onChangeChapter;
+  final ValueListenable<bool> isBusy;
   final bool initialOverlayVisible;
   final ResolvedReaderNavigation navigation;
   final bool showReaderLayoutAnimation;
-  final ChapterPagesDto chapterPages;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final viewport = useValueListenable(navigationState);
-    final nextPrevChapterPair = ref.watch(
-      readerChapterNeighborsProvider(
-        mangaId: manga.id,
-        chapterId: chapter.id,
-      ),
+    // The bars and controls follow the chapter of the page on screen.
+    final chapterId = useListenableSelector(
+      session,
+      () => session.current!.chapterId,
     );
+    final pageIndex = useListenableSelector(
+      session,
+      () => session.current!.pageIndex,
+    );
+    final actualPageCount = useListenableSelector(
+      session,
+      () => session.stream.pageCount(chapterId),
+    );
+    final previousChapter = useListenableSelector(
+      session,
+      () => session.neighbor(chapterId, ReadingDirection.backward),
+    );
+    final nextChapter = useListenableSelector(
+      session,
+      () => session.neighbor(chapterId, ReadingDirection.forward),
+    );
+    final chapter =
+        ref.watch(chapterProvider(chapterId: chapterId)).valueOrNull ??
+            session.chapter(chapterId)!;
+
+    useEffect(() {
+      final failed = {
+        for (final direction in ReadingDirection.values)
+          direction: session.edge(direction) == ReaderStreamEdge.failed,
+      };
+      void reportFailedLoads() {
+        for (final direction in ReadingDirection.values) {
+          final isFailed = session.edge(direction) == ReaderStreamEdge.failed;
+          if (isFailed && !failed[direction]! && context.mounted) {
+            ref
+                .read(toastProvider)
+                ?.showError(context.l10n.errorSomethingWentWrong);
+          }
+          failed[direction] = isFailed;
+        }
+      }
+
+      session.addListener(reportFailedLoads);
+      return () => session.removeListener(reportFailedLoads);
+    }, [session]);
     final bool volumeTap = ref.watch(volumeTapProvider).ifNull();
     final bool volumeTapInvert = ref.watch(volumeTapInvertProvider).ifNull();
     final bool invertTap = ref.watch(invertTapProvider).ifNull();
@@ -112,9 +129,6 @@ class ReaderWrapper extends HookConsumerWidget {
 
     final bool readerSwipeChapterToggle =
         ref.watch(swipeChapterToggleProvider) ?? DBKeys.swipeToggle.initial;
-
-    final bool lastPageSwipeEnabled = ref.watch(lastPageSwipeEnabledProvider) ??
-        DBKeys.lastPageSwipeEnabled.initial;
 
     final double localMangaReaderMagnifierSize =
         ref.watch(readerMagnifierSizeKeyProvider) ??
@@ -194,58 +208,19 @@ class ReaderWrapper extends HookConsumerWidget {
       return null;
     }, [visibility.value]);
 
-    final actualPageCount = chapterPages.pages.length;
     final coordinator = useMemoized(ReaderNavigationCoordinator.new);
     useEffect(() => coordinator.dispose, [coordinator]);
 
-    final changeChapter = useCallback<ReaderChapterChange>((direction) async {
-      final targetChapter = direction == ReadingDirection.forward
-          ? nextPrevChapterPair?.next
-          : nextPrevChapterPair?.previous;
-      if (targetChapter == null) return false;
-
-      // A new chapter must read manga metadata after the last slider commit.
-      await paddingSave.value;
-      if (!context.mounted) return false;
-      await beforeChapterChange();
-      if (!context.mounted) return false;
-      onChapterChangeCommitted();
-      final transition = navigation.chapterTransition(direction);
-      ReaderRoute(
-        mangaId: manga.id,
-        chapterId: targetChapter.id,
-        transVertical: transition.isVertical,
-        toPrev: transition.fromNegativeDirection,
-        fromReaderChapterNavigation: true,
-        openAtEnd: transition.openAtEnd,
-      ).pushReplacement(context);
-      return true;
-    }, [
-      nextPrevChapterPair,
-      paddingSave,
-      manga.id,
-      navigation,
-      beforeChapterChange,
-      onChapterChangeCommitted,
-    ]);
-
     final bindings = ReaderNavigationBindings(
-      state: navigationState,
+      isBusy: isBusy,
       stepPage: onStepPage,
       jumpToPage: onJumpToPage,
-      changeChapter: changeChapter,
+      changeChapter: onChangeChapter,
     );
     final bindingsRef = useRef(bindings)..value = bindings;
     final dispatch = useCallback((ReaderCommand command) {
       unawaited(coordinator.dispatch(command, bindingsRef.value));
     }, [coordinator]);
-    final contentNavigation = ReaderContentNavigation(
-      onCommand: dispatch,
-      previousChapter: nextPrevChapterPair?.previous,
-      nextChapter: nextPrevChapterPair?.next,
-      showChapterButtons:
-          resolvedReaderNavigationLayout == ReaderNavigationLayout.disabled,
-    );
 
     useEffect(() {
       StreamSubscription<HardwareButton>? subscription;
@@ -391,18 +366,18 @@ class ReaderWrapper extends HookConsumerWidget {
                   children: [
                     ReaderProgressControls(
                       navigation: navigation,
-                      currentPageIndex: viewport.displayPageIndex,
+                      currentPageIndex: pageIndex,
                       pageCount: actualPageCount,
                       onPageChanged: (index) =>
                           dispatch(JumpToReaderPage(index)),
-                      onPreviousChapter: nextPrevChapterPair?.previous != null
+                      onPreviousChapter: previousChapter != null
                           ? () => dispatch(
                                 const ChangeReaderChapter(
                                   ReadingDirection.backward,
                                 ),
                               )
                           : null,
-                      onNextChapter: nextPrevChapterPair?.next != null
+                      onNextChapter: nextChapter != null
                           ? () => dispatch(
                                 const ChangeReaderChapter(
                                   ReadingDirection.forward,
@@ -410,10 +385,10 @@ class ReaderWrapper extends HookConsumerWidget {
                               )
                           : null,
                       previousChapterTooltip: context.l10n.previousChapter(
-                        nextPrevChapterPair?.previous?.name ?? '',
+                        previousChapter?.name ?? '',
                       ),
                       nextChapterTooltip: context.l10n.nextChapter(
-                        nextPrevChapterPair?.next?.name ?? '',
+                        nextChapter?.name ?? '',
                       ),
                     ),
                     const Gap(8),
@@ -498,9 +473,8 @@ class ReaderWrapper extends HookConsumerWidget {
                     mangaReaderNavigationLayout: resolvedReaderNavigationLayout,
                     invertTap: invertTap,
                     readerSwipeChapterToggle: readerSwipeChapterToggle,
-                    lastPageSwipeEnabled: lastPageSwipeEnabled,
                     showReaderLayoutAnimation: showReaderLayoutAnimation,
-                    child: childBuilder(contentNavigation),
+                    child: childBuilder(dispatch),
                   ),
                 ),
               ),
@@ -523,7 +497,6 @@ class ReaderView extends HookWidget {
     required this.mangaReaderNavigationLayout,
     required this.invertTap,
     required this.readerSwipeChapterToggle,
-    required this.lastPageSwipeEnabled,
     required this.child,
     this.showReaderLayoutAnimation = false,
   });
@@ -536,7 +509,6 @@ class ReaderView extends HookWidget {
   final ReaderNavigationLayout mangaReaderNavigationLayout;
   final bool invertTap;
   final bool readerSwipeChapterToggle;
-  final bool lastPageSwipeEnabled;
   final bool showReaderLayoutAnimation;
   final Widget child;
 
@@ -580,7 +552,6 @@ class ReaderView extends HookWidget {
           dragGesturePosition.value = details.localPosition,
       scrollDirection: navigation.axis,
       readerSwipeChapterToggle: readerSwipeChapterToggle,
-      lastPageSwipeEnabled: lastPageSwipeEnabled,
       onChangeChapter: (direction) => onCommand(ChangeReaderChapter(direction)),
       child: content,
     );

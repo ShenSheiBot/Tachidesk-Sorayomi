@@ -1,30 +1,30 @@
 import 'dart:async';
 
-typedef SaveReaderPage = Future<bool> Function(int page);
+typedef SaveReaderPage<T> = Future<bool> Function(T page);
 
-final class ReaderProgressDebouncer {
+final class ReaderProgressDebouncer<T> {
   ReaderProgressDebouncer({
-    required SaveReaderPage onSave,
+    required SaveReaderPage<T> onSave,
     this.delay = const Duration(seconds: 2),
   }) : _onSave = onSave;
 
   final Duration delay;
-  SaveReaderPage _onSave;
+  SaveReaderPage<T> _onSave;
   Timer? _timer;
-  int? _pendingPage;
+  T? _pendingPage;
   Future<void> _saveChain = Future.value();
   bool _closed = false;
 
-  set onSave(SaveReaderPage callback) => _onSave = callback;
+  set onSave(SaveReaderPage<T> callback) => _onSave = callback;
 
-  void schedule(int page) {
+  void schedule(T page) {
     if (_closed) return;
     _timer?.cancel();
     _pendingPage = page;
     _timer = Timer(delay, () => unawaited(flush()));
   }
 
-  Future<bool> saveNow(int page) async {
+  Future<bool> saveNow(T page) async {
     if (_closed) return false;
     _timer?.cancel();
     _pendingPage = null;
@@ -47,7 +47,7 @@ final class ReaderProgressDebouncer {
     await flush();
   }
 
-  Future<bool> _enqueue(int page) {
+  Future<bool> _enqueue(T page) {
     final save = _onSave;
     final operation = _saveChain.then((_) => save(page));
     _saveChain = operation.then<void>(

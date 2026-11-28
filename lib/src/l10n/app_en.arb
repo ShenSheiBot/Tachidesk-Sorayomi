@@ -508,6 +508,12 @@
     "@noChaptersFound": {
         "description": "Text to show that the Chapter list is empty in Manga details Screen"
     },
+    "@noNextChapter": {
+        "description": "Shown at the end of the reader when the manga has no later chapter"
+    },
+    "@noPreviousChapter": {
+        "description": "Shown at the start of the reader when the manga has no earlier chapter"
+    },
     "@noDownloads": {
         "description": "Text to show that there is no active downloads in Downloads Screen"
     },
@@ -702,12 +708,6 @@
     },
     "@readerSwipeChapterToggleDescription": {
         "description": "Switch tile description for, toggle `swipe to change chapter` in reader screen"
-    },
-    "@readerLastPageSwipeToggle": {
-        "description": "Last page swipe"
-    },
-    "@readerLastPageSwipeToggleDescription": {
-        "description": "Swipe to next chapter only at last page"
     },
     "@readerVolumeTap": {
         "description": "Switch button text for Reader Page Navigation with Volume Tap"
@@ -1100,6 +1100,8 @@
     "noCategoriesFoundAlt": "You don't have any Categories. \nCreate one in settings for organizing your library",
     "noCategoryMangaFound": "No manga found in this Category. \n(Tip: Check your search & filters!)",
     "noChaptersFound": "No Chapters found",
+    "noNextChapter": "No next chapter",
+    "noPreviousChapter": "No previous chapter",
     "noDownloads": "No Downloads",
     "noMangaFound": "No Mangas Found",
     "noOfChapters": "{count} Chapters",
@@ -1159,8 +1161,6 @@
     "readerScrollAnimation": "Scroll animation",
     "readerSwipeChapterToggle": "Swipe toggle",
     "readerSwipeChapterToggleDescription": "Swipe to change chapter in reader",
-    "readerLastPageSwipeToggle": "Last page swipe",
-    "readerLastPageSwipeToggleDescription": "Swipe to next chapter only at last page",
     "readerVolumeTap": "Volume Keys",
     "readerVolumeTapInvert": "Invert Volume Keys",
     "readerVolumeTapSubtitle": "Navigate with Volume Keys",

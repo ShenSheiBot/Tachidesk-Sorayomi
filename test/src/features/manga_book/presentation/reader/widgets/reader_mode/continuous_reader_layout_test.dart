@@ -7,9 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tachidesk_sorayomi/src/constants/enum.dart';
-import 'package:tachidesk_sorayomi/src/features/manga_book/domain/chapter/chapter_model.dart';
-import 'package:tachidesk_sorayomi/src/features/manga_book/domain/chapter_page/chapter_page_model.dart';
-import 'package:tachidesk_sorayomi/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:tachidesk_sorayomi/src/features/manga_book/presentation/reader/controller/reader_controller.dart';
 import 'package:tachidesk_sorayomi/src/features/manga_book/presentation/reader/navigation/reader_navigation.dart';
 import 'package:tachidesk_sorayomi/src/features/manga_book/presentation/reader/widgets/reader_mode/continuous_reader_mode.dart';
@@ -17,6 +14,7 @@ import 'package:tachidesk_sorayomi/src/global_providers/global_providers.dart';
 import 'package:tachidesk_sorayomi/src/l10n/generated/app_localizations.dart';
 import 'package:tachidesk_sorayomi/src/widgets/server_image.dart';
 
+import '../../reader_fixtures.dart';
 import '../reader_mouse_wheel_test.dart' show wheel;
 
 void main() {
@@ -46,65 +44,23 @@ void main() {
           );
         }
         image.dispose();
-        final manga = MangaDto.fromJson({
-          '__typename': 'MangaType',
-          'id': 1,
-          'title': 'Fixture',
-          'url': '',
-          'downloadCount': 0,
-          'genre': <String>[],
-          'inLibrary': true,
-          'inLibraryAt': '0',
-          'initialized': true,
-          'meta': <Object>[],
-          'sourceId': '1',
-          'status': 'ONGOING',
-          'unreadCount': 1,
-          'updateStrategy': 'ALWAYS_UPDATE',
-        });
-        final chapter = ChapterDto(
-          id: 1,
-          mangaId: 1,
-          name: 'Chapter',
-          chapterNumber: 1,
-          fetchedAt: '0',
-          isBookmarked: false,
-          isDownloaded: false,
-          isRead: false,
-          lastPageRead: 0,
-          lastReadAt: '0',
-          pageCount: 10,
-          sourceOrder: 1,
-          uploadDate: '0',
-          url: '',
-          meta: [],
-        );
+        final chapter = readerTestChapter(1);
+        final session = FakeReaderServer({
+          1: List.generate(10, (i) => '/page-$i.png'),
+        }).session(entry: chapter, initialPage: 0);
         await tester.pumpWidget(ProviderScope(
           overrides: [
             sharedPreferencesProvider.overrideWithValue(preferences),
-            readerChapterNeighborsProvider(mangaId: 1, chapterId: 1)
-                .overrideWith((_) => null),
+            chapterProvider(chapterId: 1).overrideWith((_) => chapter),
           ],
           child: MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: ContinuousReaderMode(
-              manga: manga,
-              chapter: chapter,
-              chapterPages: ChapterPagesDto.fromJson({
-                '__typename': 'FetchChapterPagesPayload',
-                'chapter': {
-                  '__typename': 'ChapterType',
-                  'id': 1,
-                  'pageCount': 10
-                },
-                'pages': List.generate(10, (i) => '/page-$i.png'),
-              }),
+              manga: readerTestManga(),
+              session: session,
               initialOverlayVisible: false,
               navigation: ResolvedReaderNavigation.fromMode(mode),
-              initialPage: 0,
-              beforeChapterChange: () async {},
-              onChapterChangeCommitted: () {},
             ),
           ),
         ));
@@ -142,6 +98,7 @@ void main() {
         await wheel(tester, -100);
         expect(tester.getTopLeft(first).dy, initialTop);
         await tester.pumpWidget(const SizedBox.shrink());
+        session.dispose();
         PaintingBinding.instance.imageCache.clear();
       });
     }
