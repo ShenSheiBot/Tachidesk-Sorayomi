@@ -160,6 +160,24 @@ void main() {
     expect((session.current!.chapterId, session.current!.pageIndex), (2, 0));
   });
 
+  test('an empty last chapter falls back without touching progress', () async {
+    final fake = FakeReaderServer({
+      1: readerTestPages(1, 4),
+      2: const [],
+    });
+    final session = fake.session(entry: readerTestChapter(2), initialPage: 0);
+    addTearDown(session.dispose);
+    session.updateChapters([
+      readerTestChapter(1, lastPageRead: 1),
+      readerTestChapter(2),
+    ]);
+    await pumpEventQueue();
+
+    expect((session.current!.chapterId, session.current!.pageIndex), (1, 3));
+    await session.close();
+    expect(fake.writes, isEmpty);
+  });
+
   test('a failed load is reported and can be retried', () async {
     final fake = server()..failing.add(3);
     final session = fake.session(entry: chapters[2], initialPage: 0);

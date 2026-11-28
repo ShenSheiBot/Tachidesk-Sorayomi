@@ -258,11 +258,40 @@ void main() {
       await _press(tester, LogicalKeyboardKey.space);
     }
     expect(_current(session).$1, 2);
+    final chapterOneWrites = [
+      for (final write in server.writes)
+        if (write.$1 == 1) write.$2.toJson(),
+    ];
+    expect(chapterOneWrites.last['isRead'], isTrue);
+    expect(chapterOneWrites.last['lastPageRead'], 2);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    session.dispose();
+  });
+
+  testWidgets('continuous: stepping back moves past a short last page',
+      (tester) async {
+    final server = _server();
+    final session = server.session(entry: _chapters[1], initialPage: 0);
+    session.updateChapters(_chapters);
+    await _pumpReader(
+      tester,
+      session,
+      _continuous,
+      sizeOf: (url) => url == readerTestPages(1, 3).last
+          ? const Size(800, 200)
+          : const Size(800, 1200),
+    );
+    expect(_current(session), (2, 0));
+
+    await _press(tester, LogicalKeyboardKey.space, shift: true);
+    expect(_current(session), (1, 1));
+    await _press(tester, LogicalKeyboardKey.space, shift: true);
+    expect(_current(session), (1, 0));
+    // Paging back over a chapter end does not finish that chapter.
     expect(
-      server.writes.any(
-        (write) => write.$1 == 1 && write.$2.toJson()['isRead'] == true,
-      ),
-      isTrue,
+      server.writes.where((write) => write.$2.toJson()['isRead'] == true),
+      isEmpty,
     );
 
     await tester.pumpWidget(const SizedBox.shrink());
