@@ -121,9 +121,19 @@ class ReaderScreen extends HookConsumerWidget {
         // The entry chapter has no pages; the session looks for a neighbor.
         return Scaffold(
           appBar: AppBar(title: Text(entryChapterData?.name ?? '')),
-          body: ReaderStreamEdgeIndicator(
-            session: session,
-            direction: ReadingDirection.forward,
+          body: ListenableBuilder(
+            listenable: session,
+            builder: (context, _) {
+              final direction = session.edge(ReadingDirection.forward) ==
+                      ReaderStreamEdge.exhausted
+                  ? ReadingDirection.backward
+                  : ReadingDirection.forward;
+              return ReaderStreamEdgeIndicator(
+                key: ValueKey(direction),
+                session: session,
+                direction: direction,
+              );
+            },
           ),
         );
       }

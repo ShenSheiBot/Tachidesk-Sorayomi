@@ -160,11 +160,15 @@ class ReaderSession extends ChangeNotifier {
       _loading.remove(direction);
       if (_current == null && pages.isNotEmpty) {
         // The entry chapter had no pages: start at the nearest page found.
+        // Progress waits until the reader moves, so a chapter the reader only
+        // landed in is not marked read.
         _current = _stream.pages[_stream.indexOf(
           target.id,
           direction == ReadingDirection.forward ? 0 : pages.length - 1,
         )!];
-        _recordProgress(_current!);
+        Future(() {
+          if (!_disposed) _loadMissingNeighbors();
+        });
       }
       notifyListeners();
       if (pages.isNotEmpty) return true;

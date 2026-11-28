@@ -122,20 +122,24 @@ class ContinuousReaderMode extends HookConsumerWidget {
         ),
       );
       // A short last page may never be the most visible one before the next
-      // chapter takes over. Seeing it whole still finishes the chapter.
+      // chapter takes over. Reading on past it whole still finishes it.
+      final displayed = pages[navigationState.value.displayPageIndex];
+      final chapterIds = session.stream.chapterIds;
       for (final position in positions) {
         if (position.index < 1 || position.index > pages.length) continue;
         final page = pages[position.index - 1];
         final isLast =
             page.pageIndex == session.stream.pageCount(page.chapterId) - 1;
         if (isLast &&
+            chapterIds.indexOf(displayed.chapterId) >
+                chapterIds.indexOf(page.chapterId) &&
             position.itemLeadingEdge >= -_positionEpsilon &&
             position.itemTrailingEdge <= 1 + _positionEpsilon &&
             finishedChapters.add(page.chapterId)) {
           session.show(page);
         }
       }
-      session.show(pages[navigationState.value.displayPageIndex]);
+      session.show(displayed);
     }
 
     useEffect(() {
@@ -147,13 +151,20 @@ class ContinuousReaderMode extends HookConsumerWidget {
         ref.read(readerScrollAnimationProvider).ifNull(true);
     final isPinchToZoomEnabled = ref.read(pinchToZoomProvider).ifNull(true);
 
-    Future<void> scrollToItem(int item, {required bool animate}) async {
+    /// Brings [item] on screen with its leading edge at the top, or with its
+    /// trailing edge at the bottom when [alignEnd] is set.
+    Future<void> scrollToItem(
+      int item, {
+      required bool animate,
+      bool alignEnd = false,
+    }) async {
       isBusy.value = true;
       try {
         final itemContext = builtItems[item];
         if (itemContext != null && itemContext.mounted) {
           await Scrollable.ensureVisible(
             itemContext,
+            alignment: alignEnd ? 1 : 0,
             duration:
                 animate ? const Duration(milliseconds: 200) : Duration.zero,
             curve: Curves.easeOut,
@@ -197,6 +208,9 @@ class ContinuousReaderMode extends HookConsumerWidget {
           pageCount: session.stream.pages.length,
         ),
         animate: isAnimationEnabled,
+        // Stepping back shows the end of the previous page, the part read
+        // last, and moves past a page shorter than the screen.
+        alignEnd: direction == ReadingDirection.backward,
       );
     }, [isAnimationEnabled, session, scrollController]);
 
