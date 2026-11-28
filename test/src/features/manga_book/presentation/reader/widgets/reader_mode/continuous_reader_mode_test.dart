@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:tachidesk_sorayomi/src/features/manga_book/presentation/reader/navigation/reader_navigation.dart';
 import 'package:tachidesk_sorayomi/src/features/manga_book/presentation/reader/widgets/reader_mode/continuous_reader_mode.dart';
 
@@ -9,7 +8,6 @@ void main() {
       displayPageIndex: 2,
       atStart: false,
       atEnd: false,
-      isBusy: false,
     );
 
     test('moves between page items', () {
@@ -172,7 +170,6 @@ void main() {
         displayPageIndex: 1,
         atStart: false,
         atEnd: false,
-        isBusy: true,
       );
 
       final state = _project(
@@ -185,7 +182,6 @@ void main() {
       );
 
       expect(state.displayPageIndex, 1);
-      expect(state.isBusy, isTrue);
     });
 
     test('empty chapter resets boundaries and display index', () {
@@ -193,7 +189,6 @@ void main() {
         displayPageIndex: 7,
         atStart: true,
         atEnd: true,
-        isBusy: true,
       );
 
       final state = _project(
@@ -207,19 +202,17 @@ void main() {
       expect(state.displayPageIndex, 0);
       expect(state.atStart, isTrue);
       expect(state.atEnd, isTrue);
-      expect(state.isBusy, isTrue);
     });
   });
 }
 
 ReaderNavigationState _project({
   required int pageCount,
-  required Iterable<ItemPosition> positions,
+  required Iterable<ReaderItemPosition> positions,
   ReaderNavigationState previous = const ReaderNavigationState(
     displayPageIndex: 0,
     atStart: false,
     atEnd: false,
-    isBusy: false,
   ),
 }) =>
     ContinuousReaderMode.projectNavigationState(
@@ -228,12 +221,12 @@ ReaderNavigationState _project({
       previous: previous,
     );
 
-ItemPosition _position({
+ReaderItemPosition _position({
   required int index,
   required double leading,
   required double trailing,
 }) =>
-    ItemPosition(
+    ReaderItemPosition(
       index: index,
       itemLeadingEdge: leading,
       itemTrailingEdge: trailing,

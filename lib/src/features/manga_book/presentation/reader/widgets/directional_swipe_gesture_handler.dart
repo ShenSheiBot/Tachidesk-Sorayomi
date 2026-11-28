@@ -5,11 +5,10 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter/material.dart';
-import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../navigation/reader_navigation.dart';
 
-class DirectionalSwipeGestureHandler extends HookWidget {
+class DirectionalSwipeGestureHandler extends StatelessWidget {
   const DirectionalSwipeGestureHandler({
     super.key,
     required this.child,
@@ -19,11 +18,9 @@ class DirectionalSwipeGestureHandler extends HookWidget {
     required this.onLongPressMoveUpdate,
     required this.scrollDirection,
     required this.readerSwipeChapterToggle,
-    required this.lastPageSwipeEnabled,
     required this.onChangeChapter,
   });
 
-  static const _edgeSwipeThreshold = 12.0;
   static const _chapterSwipeVelocityThreshold = 8.0;
 
   final Widget child;
@@ -33,45 +30,10 @@ class DirectionalSwipeGestureHandler extends HookWidget {
   final void Function(LongPressMoveUpdateDetails) onLongPressMoveUpdate;
   final Axis scrollDirection;
   final bool readerSwipeChapterToggle;
-  final bool lastPageSwipeEnabled;
   final ValueChanged<ReadingDirection> onChangeChapter;
 
   @override
   Widget build(BuildContext context) {
-    final accumulatedOverscroll = useRef(0.0);
-    final edgeSwipeTriggered = useRef(false);
-
-    void resetEdgeSwipe() {
-      accumulatedOverscroll.value = 0;
-      edgeSwipeTriggered.value = false;
-    }
-
-    bool onScrollNotification(ScrollNotification notification) {
-      if (readerSwipeChapterToggle || !lastPageSwipeEnabled) return false;
-      if (notification.depth != 0 ||
-          notification.metrics.axis != scrollDirection) {
-        return false;
-      }
-
-      if (notification is ScrollStartNotification) {
-        resetEdgeSwipe();
-      } else if (notification is OverscrollNotification &&
-          !edgeSwipeTriggered.value) {
-        accumulatedOverscroll.value += notification.overscroll.abs();
-        if (accumulatedOverscroll.value >= _edgeSwipeThreshold) {
-          edgeSwipeTriggered.value = true;
-          onChangeChapter(
-            notification.overscroll > 0
-                ? ReadingDirection.forward
-                : ReadingDirection.backward,
-          );
-        }
-      } else if (notification is ScrollEndNotification) {
-        resetEdgeSwipe();
-      }
-      return false;
-    }
-
     void onPerpendicularDragEnd(DragEndDetails details) {
       final velocity = details.primaryVelocity;
       if (velocity == null ||
@@ -83,7 +45,7 @@ class DirectionalSwipeGestureHandler extends HookWidget {
       );
     }
 
-    final gestureHandler = GestureDetector(
+    return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: onTap,
       onLongPressStart: onLongPressStart,
@@ -98,11 +60,6 @@ class DirectionalSwipeGestureHandler extends HookWidget {
               ? onPerpendicularDragEnd
               : null,
       child: child,
-    );
-
-    return NotificationListener<ScrollNotification>(
-      onNotification: onScrollNotification,
-      child: gestureHandler,
     );
   }
 }

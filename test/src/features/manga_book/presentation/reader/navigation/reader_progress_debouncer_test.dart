@@ -7,7 +7,7 @@ void main() {
   group('ReaderProgressDebouncer', () {
     test('flush persists the pending page before reader exit', () async {
       final savedPages = <int>[];
-      final debouncer = ReaderProgressDebouncer(
+      final debouncer = ReaderProgressDebouncer<int>(
         delay: const Duration(days: 1),
         onSave: (page) async {
           savedPages.add(page);
@@ -24,7 +24,7 @@ void main() {
 
     test('a newer page replaces the pending debounced page', () async {
       final savedPages = <int>[];
-      final debouncer = ReaderProgressDebouncer(
+      final debouncer = ReaderProgressDebouncer<int>(
         delay: const Duration(days: 1),
         onSave: (page) async {
           savedPages.add(page);
@@ -43,7 +43,7 @@ void main() {
 
     test('dispose discards work owned by a removed reader', () async {
       final savedPages = <int>[];
-      final debouncer = ReaderProgressDebouncer(
+      final debouncer = ReaderProgressDebouncer<int>(
         delay: const Duration(days: 1),
         onSave: (page) async {
           savedPages.add(page);
@@ -63,7 +63,7 @@ void main() {
       final firstSaveStarted = Completer<void>();
       final releaseFirstSave = Completer<void>();
       final savedPages = <int>[];
-      final debouncer = ReaderProgressDebouncer(
+      final debouncer = ReaderProgressDebouncer<int>(
         delay: const Duration(days: 1),
         onSave: (page) async {
           savedPages.add(page);
@@ -93,7 +93,7 @@ void main() {
 
     test('flushAndClose rejects pages scheduled during exit', () async {
       final savedPages = <int>[];
-      final debouncer = ReaderProgressDebouncer(
+      final debouncer = ReaderProgressDebouncer<int>(
         delay: const Duration(days: 1),
         onSave: (page) async {
           savedPages.add(page);

@@ -22,25 +22,19 @@ void main() {
   testWidgets('rapid wheel ticks are not dropped during page animation',
       (tester) async {
     final coordinator = ReaderNavigationCoordinator();
-    final state = ValueNotifier(const ReaderNavigationState(
-      displayPageIndex: 0,
-      atStart: true,
-      atEnd: false,
-      isBusy: false,
-    ));
+    final state = ValueNotifier(false);
     addTearDown(coordinator.dispose);
     addTearDown(state.dispose);
     final firstAnimation = Completer<void>();
     var pages = 0;
     final bindings = ReaderNavigationBindings(
-      state: state,
+      isBusy: state,
       stepPage: (_) async {
         pages++;
         if (pages == 1) await firstAnimation.future;
-        return ReaderPageStepResult.moved;
       },
       jumpToPage: (_) async {},
-      changeChapter: (_) => false,
+      changeChapter: (_) async {},
     );
     await tester.pumpWidget(MaterialApp(
         home: ReaderPageScrollListener(
@@ -112,7 +106,6 @@ void main() {
             mangaReaderNavigationLayout: layout,
             invertTap: true,
             readerSwipeChapterToggle: false,
-            lastPageSwipeEnabled: true,
             child:
                 const ColoredBox(color: Colors.white, child: SizedBox.expand()),
           ),

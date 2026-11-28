@@ -22,18 +22,10 @@ class ReaderRoute extends GoRouteData {
   const ReaderRoute({
     required this.mangaId,
     required this.chapterId,
-    this.transVertical,
-    this.toPrev,
-    this.fromReaderChapterNavigation = false,
-    this.openAtEnd = false,
     this.showReaderLayoutAnimation = false,
   });
   final int mangaId;
   final int chapterId;
-  final bool? transVertical;
-  final bool? toPrev;
-  final bool fromReaderChapterNavigation;
-  final bool openAtEnd;
   final bool showReaderLayoutAnimation;
 
   static final $parentNavigatorKey = _quickOpenNavigatorKey;
@@ -45,28 +37,16 @@ class ReaderRoute extends GoRouteData {
       child: ReaderScreen(
         mangaId: mangaId,
         chapterId: chapterId,
-        useInitialReaderOverlay: !fromReaderChapterNavigation,
-        openAtEnd: openAtEnd,
         showReaderLayoutAnimation: showReaderLayoutAnimation,
       ),
-      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        Offset offset = Offset.zero;
-        offset += Offset(
-          transVertical.ifNull() ? 0 : 1,
-          transVertical.ifNull() ? 1 : 0,
-        );
-        if (toPrev.ifNull()) {
-          offset *= -1;
-        }
-
-        return SlideTransition(
-          position: Tween<Offset>(
-            begin: offset,
-            end: Offset.zero,
-          ).animate(animation),
-          child: child,
-        );
-      },
+      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+          SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(1, 0),
+          end: Offset.zero,
+        ).animate(animation),
+        child: child,
+      ),
     );
   }
 }

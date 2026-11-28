@@ -14,19 +14,15 @@ import '../../../../../constants/enum.dart';
 
 enum ReadingDirection { backward, forward }
 
-enum ReaderPageStepResult { moved, atBoundary, unavailable }
-
-enum ReaderBoundaryBehavior { stop, changeChapter }
-
 int resolveInitialReaderPage({
   required int pageCount,
   required int lastPageRead,
   required bool isChapterRead,
-  required bool openAtEnd,
 }) {
   if (pageCount <= 0) return 0;
-  if (openAtEnd) return pageCount - 1;
-  if (isChapterRead) return 0;
+  // A chapter marked unread after it was finished starts over instead of
+  // opening on its last page and immediately completing again.
+  if (isChapterRead || lastPageRead >= pageCount - 1) return 0;
   return lastPageRead.clamp(0, pageCount - 1).toInt();
 }
 
@@ -35,15 +31,12 @@ sealed class ReaderCommand {
 }
 
 final class StepReaderPage extends ReaderCommand {
-  const StepReaderPage(
-    this.direction, {
-    this.atBoundary = ReaderBoundaryBehavior.changeChapter,
-  });
+  const StepReaderPage(this.direction);
 
   final ReadingDirection direction;
-  final ReaderBoundaryBehavior atBoundary;
 }
 
+/// Jumps to the first page of the adjacent chapter.
 final class ChangeReaderChapter extends ReaderCommand {
   const ChangeReaderChapter(this.direction);
 
@@ -56,50 +49,60 @@ final class JumpToReaderPage extends ReaderCommand {
   final int index;
 }
 
-typedef ReaderPageStep = Future<ReaderPageStepResult> Function(
-  ReadingDirection direction,
-);
+/// Moves one page in [direction], continuing into a neighbor chapter.
+typedef ReaderPageStep = Future<void> Function(ReadingDirection direction);
+
+/// Moves to page [index] of the chapter on screen.
 typedef ReaderPageJump = Future<void> Function(int index);
-typedef ReaderChapterChange = FutureOr<bool> Function(
+typedef ReaderChapterChange = Future<void> Function(
   ReadingDirection direction,
 );
 
+/// What a continuous reader view shows: the most visible stream page and
+/// whether either end of the list is on screen.
 final class ReaderNavigationState {
   const ReaderNavigationState({
     required this.displayPageIndex,
     required this.atStart,
     required this.atEnd,
-    required this.isBusy,
   });
 
   final int displayPageIndex;
   final bool atStart;
   final bool atEnd;
-  final bool isBusy;
 
   ReaderNavigationState copyWith({
     int? displayPageIndex,
     bool? atStart,
     bool? atEnd,
-    bool? isBusy,
   }) =>
       ReaderNavigationState(
         displayPageIndex: displayPageIndex ?? this.displayPageIndex,
         atStart: atStart ?? this.atStart,
         atEnd: atEnd ?? this.atEnd,
-        isBusy: isBusy ?? this.isBusy,
       );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReaderNavigationState &&
+      other.displayPageIndex == displayPageIndex &&
+      other.atStart == atStart &&
+      other.atEnd == atEnd;
+
+  @override
+  int get hashCode => Object.hash(displayPageIndex, atStart, atEnd);
 }
 
 final class ReaderNavigationBindings {
   const ReaderNavigationBindings({
-    required this.state,
+    required this.isBusy,
     required this.stepPage,
     required this.jumpToPage,
     required this.changeChapter,
   });
 
-  final ValueListenable<ReaderNavigationState> state;
+  /// True while the view scrolls; page steps wait until it settles.
+  final ValueListenable<bool> isBusy;
   final ReaderPageStep stepPage;
   final ReaderPageJump jumpToPage;
   final ReaderChapterChange changeChapter;
@@ -107,19 +110,17 @@ final class ReaderNavigationBindings {
 
 final class ReaderNavigationCoordinator {
   bool _isExecuting = false;
-  bool _chapterTransitionStarted = false;
   bool _isDisposed = false;
   final ListQueue<_QueuedReaderCommand> _pending = ListQueue();
   final Set<VoidCallback> _cancelIdleWaits = {};
 
   bool get isExecuting => _isExecuting;
-  bool get chapterTransitionStarted => _chapterTransitionStarted;
 
   Future<void> dispatch(
     ReaderCommand command,
     ReaderNavigationBindings bindings,
   ) async {
-    if (_isDisposed || _chapterTransitionStarted) return;
+    if (_isDisposed) return;
     _enqueue(_QueuedReaderCommand(command, bindings));
 
     if (_isExecuting) return;
@@ -127,14 +128,12 @@ final class ReaderNavigationCoordinator {
     _isExecuting = true;
 
     try {
-      while (
-          !_isDisposed && !_chapterTransitionStarted && _pending.isNotEmpty) {
+      while (!_isDisposed && _pending.isNotEmpty) {
         final queued = _pending.removeFirst();
         await _execute(queued.command, queued.bindings);
       }
     } finally {
       _isExecuting = false;
-      if (_chapterTransitionStarted) _pending.clear();
     }
   }
 
@@ -162,61 +161,27 @@ final class ReaderNavigationCoordinator {
     ReaderNavigationBindings bindings,
   ) async {
     switch (command) {
-      case StepReaderPage(:final direction, :final atBoundary):
-        if (!await _waitUntilIdle(bindings.state)) return;
+      case StepReaderPage(:final direction):
+        if (!await _waitUntilIdle(bindings.isBusy)) return;
         if (_isDisposed) return;
         if (_pending.any((item) => item.command is ChangeReaderChapter)) return;
-
-        final state = bindings.state.value;
-        final isAtRequestedBoundary =
-            direction == ReadingDirection.forward ? state.atEnd : state.atStart;
-        if (isAtRequestedBoundary) {
-          if (atBoundary == ReaderBoundaryBehavior.changeChapter) {
-            await _startChapterTransition(direction, bindings);
-          }
-          return;
-        }
-
-        final result = await bindings.stepPage(direction);
-        if (_isDisposed) return;
-        if (result == ReaderPageStepResult.atBoundary &&
-            atBoundary == ReaderBoundaryBehavior.changeChapter) {
-          final latestState = bindings.state.value;
-          final boundaryConfirmed = direction == ReadingDirection.forward
-              ? latestState.atEnd
-              : latestState.atStart;
-          if (boundaryConfirmed) {
-            await _startChapterTransition(direction, bindings);
-          }
-        }
+        await bindings.stepPage(direction);
       case ChangeReaderChapter(:final direction):
-        await _startChapterTransition(direction, bindings);
+        await bindings.changeChapter(direction);
       case JumpToReaderPage(:final index):
         await bindings.jumpToPage(index);
     }
   }
 
-  Future<void> _startChapterTransition(
-    ReadingDirection direction,
-    ReaderNavigationBindings bindings,
-  ) async {
-    final transitionStarted = await bindings.changeChapter(direction);
-    if (!_isDisposed && transitionStarted) {
-      _chapterTransitionStarted = true;
-    }
-  }
-
-  Future<bool> _waitUntilIdle(
-    ValueListenable<ReaderNavigationState> state,
-  ) async {
-    if (!state.value.isBusy) return true;
+  Future<bool> _waitUntilIdle(ValueListenable<bool> isBusy) async {
+    if (!isBusy.value) return true;
 
     final completer = Completer<bool>();
     late VoidCallback listener;
     late VoidCallback cancel;
 
     listener = () {
-      if (!state.value.isBusy && !completer.isCompleted) {
+      if (!isBusy.value && !completer.isCompleted) {
         completer.complete(true);
       }
     };
@@ -225,12 +190,12 @@ final class ReaderNavigationCoordinator {
     };
 
     _cancelIdleWaits.add(cancel);
-    state.addListener(listener);
+    isBusy.addListener(listener);
     listener();
     try {
       return await completer.future;
     } finally {
-      state.removeListener(listener);
+      isBusy.removeListener(listener);
       _cancelIdleWaits.remove(cancel);
     }
   }
@@ -317,16 +282,6 @@ final class ResolvedReaderNavigation {
     );
   }
 
-  ReaderChapterTransition chapterTransition(ReadingDirection direction) {
-    final entryFrom = direction == ReadingDirection.forward
-        ? forwardControlDirection
-        : backwardControlDirection;
-    return ReaderChapterTransition(
-      entryFrom: entryFrom,
-      openAtEnd: direction == ReadingDirection.backward,
-    );
-  }
-
   static AxisDirection _opposite(AxisDirection direction) =>
       switch (direction) {
         AxisDirection.up => AxisDirection.down,
@@ -334,21 +289,6 @@ final class ResolvedReaderNavigation {
         AxisDirection.down => AxisDirection.up,
         AxisDirection.left => AxisDirection.right,
       };
-}
-
-final class ReaderChapterTransition {
-  const ReaderChapterTransition({
-    required this.entryFrom,
-    required this.openAtEnd,
-  });
-
-  final AxisDirection entryFrom;
-  final bool openAtEnd;
-
-  bool get isVertical =>
-      entryFrom == AxisDirection.up || entryFrom == AxisDirection.down;
-  bool get fromNegativeDirection =>
-      entryFrom == AxisDirection.up || entryFrom == AxisDirection.left;
 }
 
 final class _QueuedReaderCommand {

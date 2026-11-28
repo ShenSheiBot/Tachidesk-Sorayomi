@@ -1205,14 +1205,6 @@
       }
     }
   },
-  "readerLastPageSwipeToggle": "最終ページでのスワイプ",
-  "@readerLastPageSwipeToggle": {
-    "description": "Last page swipe"
-  },
-  "readerLastPageSwipeToggleDescription": "最終ページでのみスワイプして次の章へ移動",
-  "@readerLastPageSwipeToggleDescription": {
-    "description": "Swipe to next chapter only at last page"
-  },
   "readerIgnoreSafeAreaToggle": "セーフエリアを無視",
   "@readerIgnoreSafeAreaToggle": {
     "description": "Toggle text to ignore safe area in reader"
