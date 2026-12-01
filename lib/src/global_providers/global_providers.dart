@@ -73,10 +73,9 @@ GraphQLClient graphQlClient(Ref ref) {
   final loggerLink = LoggerLink();
   return GraphQLClient(
     link: loggerLink.concat(link),
-    defaultPolicies: DefaultPolicies(
-      query: Policies(fetch: FetchPolicy.noCache),
-    ),
-    cache: GraphQLCache(store: ref.watch(hiveStoreProvider)),
+    // Every request reads the server; nothing reads the cache back.
+    defaultPolicies: _noCachePolicies,
+    cache: GraphQLCache(),
   );
 }
 
@@ -100,10 +99,9 @@ GraphQLClient graphQlSubscriptionClient(Ref ref) {
   final loggerLink = LoggerLink();
   return GraphQLClient(
     link: loggerLink.concat(link),
-    defaultPolicies: DefaultPolicies(
-      query: Policies(fetch: FetchPolicy.noCache),
-    ),
-    cache: GraphQLCache(store: ref.watch(hiveStoreProvider)),
+    // Every request reads the server; nothing reads the cache back.
+    defaultPolicies: _noCachePolicies,
+    cache: GraphQLCache(),
   );
 }
 
@@ -155,8 +153,11 @@ class L10n extends _$L10n with SharedPreferenceClientMixin<Locale> {
 @riverpod
 SharedPreferences sharedPreferences(ref) => throw UnimplementedError();
 
-@riverpod
-HiveStore hiveStore(Ref ref) => throw UnimplementedError();
+final _noCachePolicies = DefaultPolicies(
+  query: Policies(fetch: FetchPolicy.noCache),
+  mutate: Policies(fetch: FetchPolicy.noCache),
+  subscribe: Policies(fetch: FetchPolicy.noCache),
+);
 
 @riverpod
 Queue rateLimitQueue(Ref ref, [String? query]) {

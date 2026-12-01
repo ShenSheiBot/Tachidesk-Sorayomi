@@ -2,7 +2,7 @@ name: tachidesk_sorayomi
 description: A manga reader client for Suwayomi Server.
 
 publish_to: "none"
-version: 0.6.10+7
+version: 0.6.13+10
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -35,8 +35,6 @@ dependencies:
   gql_http_link: ^1.0.1+1
   graphql: ^5.2.0-beta.10
   graphql_flutter: ^5.2.0-beta.8
-  hive: ^2.2.3
-  hive_flutter: ^1.1.0
   hooks_riverpod: ^2.1.1
   http: ^1.2.0
   infinite_scroll_pagination: ^4.0.0
